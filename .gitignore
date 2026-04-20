@@ -1,0 +1,21 @@
+# Root ignores
+node_modules/
+release/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/dist-ssr/
+
+# Backend
+backend/node_modules/
+backend/student-photos/
+backend/cbt-local.db
+backend/cbt-local.db-shm
+backend/cbt-local.db-wal
+
+# OS/Editor
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
