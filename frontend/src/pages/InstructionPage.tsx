@@ -31,9 +31,14 @@ export default function InstructionPage() {
     }, [examDetails?.startTime, examDetails?.endTime, examDetails?.examDate]);
 
     const calculatedDurationMinutes = useMemo(() => {
+        // Nigeria Timing: Always trust the durationMinutes field first.
+        const duration = Number(examDetails?.durationMinutes);
+        if (duration > 0) return duration;
+
+        // Fallback to time difference if duration is missing
         const start = examDetails?.startTime;
         const end = examDetails?.endTime;
-        if (!start || !end) return Number(examDetails?.durationMinutes || 60);
+        if (!start || !end) return 60;
 
         const examDate = new Date(examDetails?.examDate || new Date().toISOString());
         const [sh, sm, ss] = String(start).split(':');
@@ -45,13 +50,12 @@ export default function InstructionPage() {
         const endAt = new Date(examDate);
         endAt.setHours(Number(eh || 0), Number(em || 0), Number(es || 0), 0);
 
-        // Handle schedules that cross midnight.
         if (endAt.getTime() <= startAt.getTime()) {
             endAt.setDate(endAt.getDate() + 1);
         }
 
         const diffMinutes = Math.round((endAt.getTime() - startAt.getTime()) / 60000);
-        return diffMinutes > 0 ? diffMinutes : Number(examDetails?.durationMinutes || 60);
+        return diffMinutes > 0 ? diffMinutes : 60;
     }, [examDetails?.startTime, examDetails?.endTime, examDetails?.examDate, examDetails?.durationMinutes]);
 
     useEffect(() => {

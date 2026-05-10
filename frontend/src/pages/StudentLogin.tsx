@@ -41,7 +41,7 @@ export default function StudentLogin() {
 
         try {
             const res = await axios.post(`${API_BASE}/auth/login`, { admissionNo });
-            const { session, examDetails } = res.data;
+            const { session } = res.data;
             
             // 1. Re-Entry Blocker
             if (session && session.isSubmitted === 1) {
@@ -50,44 +50,6 @@ export default function StudentLogin() {
                 return;
             }
 
-            // 2. Scheduled Window Validation
-            if (examDetails.startTime && examDetails.endTime) {
-                const now = new Date();
-                const todayStr = now.toDateString();
-                const [h_start, m_start] = examDetails.startTime.split(':');
-                const [h_end, m_end] = examDetails.endTime.split(':');
-                
-                const schedDate = new Date(examDetails.examDate || new Date().toISOString());
-                const schedDateStr = schedDate.toDateString();
-
-                // a. Date Match
-                if (todayStr !== schedDateStr) {
-                    setError(`Access Denied: This examination is scheduled for ${schedDate.toLocaleDateString()}. Your local system date (${now.toLocaleDateString()}) does not match.`);
-                    setLoading(false);
-                    return;
-                }
-                
-                const startWindow = new Date(schedDate);
-                startWindow.setHours(parseInt(h_start), parseInt(m_start), 0);
-                
-                const endWindow = new Date(schedDate);
-                endWindow.setHours(parseInt(h_end), parseInt(m_end), 0);
-                
-                // Buffer: Allow login 10 minutes early
-                const earlyBuffer = 10 * 60 * 1000;
-
-                if (now.getTime() < (startWindow.getTime() - earlyBuffer)) {
-                    setError(`This examination is scheduled for ${examDetails.startTime}. Please wait for your session to begin.`);
-                    setLoading(false);
-                    return;
-                }
-
-                if (now.getTime() > endWindow.getTime()) {
-                    setError(`Access Denied: The scheduled window for this examination (${examDetails.endTime}) has expired. Contact Invigilator.`);
-                    setLoading(false);
-                    return;
-                }
-            }
 
             localStorage.setItem('cbt_session', JSON.stringify(res.data));
             let parsedAnswers: Record<string, string> = {};

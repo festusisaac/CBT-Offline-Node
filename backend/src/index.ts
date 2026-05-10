@@ -330,6 +330,21 @@ const seededShuffle = (array: any[], seed: string) => {
     return newArr;
 };
 
+const calculateScore = (questions: any[], answers: Record<string, string>) => {
+    let score = 0;
+    questions.forEach(q => {
+        const selectedOptionId = answers[q.id];
+        if (selectedOptionId) {
+            const options = safeJson(q.options, []);
+            const correctOption = options.find((o: any) => o.isCorrect);
+            if (correctOption && String(correctOption.id) === String(selectedOptionId)) {
+                score += Number(q.marks || 1);
+            }
+        }
+    });
+    return score;
+};
+
 app.post('/api/auth/admin', async (req, res) => {
     const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode.trim() : '';
     if (passcode === ADMIN_PASSCODE) {
@@ -363,10 +378,20 @@ app.post('/api/sync', adminAuth, async (req, res) => {
             throw new Error('Cloud server returned invalid sync data.');
         }
 
+        const currentSyncKey = (await getManifestValue('syncKey'))?.value;
+        const isNewExam = currentSyncKey !== syncKey;
+
         await run(`DELETE FROM students`);
         await run(`DELETE FROM questions`);
-        await run(`DELETE FROM exam_sessions`);
         await run(`DELETE FROM manifest`);
+        
+        if (isNewExam) {
+            console.log(`[SYNC] New exam detected (${syncKey}). Wiping old sessions...`);
+            await run(`DELETE FROM exam_sessions`);
+        } else {
+            console.log(`[SYNC] Re-syncing current exam (${syncKey}). Preserving sessions.`);
+        }
+
         await fs.rm(studentPhotosPath, { recursive: true, force: true });
         await fs.mkdir(studentPhotosPath, { recursive: true });
 
@@ -430,7 +455,7 @@ app.post('/api/auth/login', async (req, res) => {
         const isPausedRaw = await getManifestValue('isPaused');
         const isPaused = toBool(isPausedRaw?.value);
 
-        let session = await get<any>(`SELECT * FROM exam_sessions WHERE studentId = ?`, [student.id]);
+        let session = await get<any>(`SELECT * FROM exam_sessions WHERE CAST(studentId AS TEXT) = CAST(? AS TEXT)`, [student.id]);
         if (!session) {
             session = {
                 studentId: student.id,
@@ -642,13 +667,17 @@ app.post('/api/push', adminAuth, async (req, res) => {
 
         const sessionsRaw = await all<any>(`SELECT * FROM exam_sessions`);
         const studentsRaw = await all<any>(`SELECT * FROM students`);
+        const questionsRaw = await all<any>(`SELECT * FROM questions`);
 
-        const payload = sessionsRaw.map(s => {
-            const student = studentsRaw.find(st => st.id === s.studentId);
+        const payload = studentsRaw.map(student => {
+            const session = sessionsRaw.find(s => s.studentId === student.id);
+            const answers = safeJson(session?.answers, {});
+            const score = calculateScore(questionsRaw, answers);
             return {
-                admissionNo: student ? student.admissionNo : s.studentId,
-                answers: safeJson(s.answers, {}),
-                score: 0,
+                admissionNo: student.admissionNo,
+                answers,
+                score,
+                status: session ? 'PRESENT' : 'ABSENT'
             };
         });
 
@@ -775,13 +804,50 @@ app.get('/api/monitor', adminAuth, async (req, res) => {
     try {
         const studentsRaw = await all<any>(`SELECT * FROM students`);
         const sessionsRaw = await all<any>(`SELECT * FROM exam_sessions`);
+        const questionsRaw = await all<any>(`SELECT * FROM questions`);
+
         const connectedStudents = studentsRaw.map(student => {
             const session = sessionsRaw.find(s => s.studentId === student.id);
-            return { ...student, session: session || null };
+            let score = 0;
+            if (session) {
+                score = calculateScore(questionsRaw, safeJson(session.answers, {}));
+            }
+            return { ...student, session: session ? { ...session, score } : null };
         });
 
         const isPausedRaw = await getManifestValue('isPaused');
         res.json({ students: connectedStudents, isPaused: toBool(isPausedRaw?.value) });
+    } catch (error: any) {
+        res.status(500).json({ error: error.message });
+    }
+});
+
+app.post('/api/monitor/reset-session', adminAuth, async (req, res) => {
+    const { studentId } = req.body;
+    if (!studentId) return res.status(400).json({ error: 'Missing studentId' });
+    try {
+        // Use a more robust delete that ensures we target the string ID
+        await run(`DELETE FROM exam_sessions WHERE CAST(studentId AS TEXT) = CAST(? AS TEXT)`, [studentId]);
+        
+        // Also clear any cached progress in the manifest if we stored anything there
+        await logAudit(req, 'session.reset', { studentId });
+        console.log(`[ADMIN] Session strictly reset for student: ${studentId}`);
+        res.json({ success: true });
+    } catch (error: any) {
+        res.status(500).json({ error: error.message });
+    }
+});
+
+app.post('/api/monitor/force-submit', adminAuth, async (req, res) => {
+    const { studentId } = req.body;
+    if (!studentId) return res.status(400).json({ error: 'Missing studentId' });
+    try {
+        await run(
+            `UPDATE exam_sessions SET isSubmitted = 1, endTime = ?, updatedAt = ? WHERE studentId = ?`,
+            [new Date().toISOString(), new Date().toISOString(), studentId]
+        );
+        await logAudit(req, 'session.force_submit', { studentId });
+        res.json({ success: true });
     } catch (error: any) {
         res.status(500).json({ error: error.message });
     }
@@ -904,6 +970,19 @@ app.post('/api/monitor/force-submit', adminAuth, async (req, res) => {
         );
         await logAudit(req, 'session.force_submit', { studentId });
         res.json({ success: true, message: 'Session forcefully submitted' });
+    } catch (error: any) {
+        res.status(500).json({ error: error.message });
+    }
+});
+
+app.post('/api/monitor/reset-session', adminAuth, async (req, res) => {
+    const { studentId } = req.body;
+    if (!studentId) return res.status(400).json({ error: 'Missing studentId' });
+
+    try {
+        await run(`DELETE FROM exam_sessions WHERE studentId = ?`, [studentId]);
+        await logAudit(req, 'session.reset', { studentId });
+        res.json({ success: true, message: 'Candidate session has been reset. They can now login again.' });
     } catch (error: any) {
         res.status(500).json({ error: error.message });
     }

@@ -173,11 +173,11 @@ export default function PushResultsPage() {
                             <p className="text-sm text-gray-700">Total Candidates: <span className="font-semibold">{summary.totalStudents}</span></p>
                             <p className="text-sm text-gray-700">Submitted Sessions: <span className="font-semibold">{summary.submittedCount}</span></p>
                             <p className={`text-sm ${summary.missingCount > 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
-                                Missing Submissions: <span className="font-semibold">{summary.missingCount}</span>
+                                Missing Submissions (Absentees): <span className="font-semibold">{summary.missingCount}</span>
                             </p>
                             {summary.missingCount > 0 && (
                                 <div className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded p-2">
-                                    Incomplete candidates: {summary.missingStudents.map(s => s.admissionNo).join(', ')}
+                                    These {summary.missingCount} candidates will be marked as <strong>ABSENT</strong> on the cloud results sheet.
                                 </div>
                             )}
                             <label className="flex items-center gap-2 text-sm text-gray-700 pt-1">
@@ -192,8 +192,8 @@ export default function PushResultsPage() {
                     )}
 
                     <div className="border border-gray-200 rounded p-4 bg-gray-50">
-                        <p className="text-sm text-gray-700">
-                            Run this only after the examination is complete and no terminal is still active.
+                        <p className="text-xs text-gray-600 italic">
+                            <strong>Tip:</strong> If a student missed this class, they can take a makeup exam later by re-syncing this exam package using the sync key. Existing scores in the cloud are protected and won't be overwritten by "Absent" status in future pushes.
                         </p>
                     </div>
 

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import axios from 'axios';
-import { RefreshCw, Download, Lock, Unlock, PlusCircle, CheckCircle2, AlertTriangle, Search } from 'lucide-react';
+import { RefreshCw, Download, Lock, Unlock, PlusCircle, AlertTriangle, Search } from 'lucide-react';
 import { getAdminAuthConfig, getAdminToken } from '../../utils/adminAuth';
 
 const API_BASE = '/api';
@@ -18,6 +18,7 @@ const actionLabelMap: Record<string, string> = {
     'node.reset': 'Local node reset',
     'node.export': 'Backup exported',
     'settings.randomization': 'Randomization settings updated',
+    'session.reset': 'Candidate session reset',
 };
 
 const friendlyAction = (action: string) => actionLabelMap[action] || 'Administrative action recorded';
@@ -38,6 +39,8 @@ const friendlyLogDetails = (log: any) => {
             return `Reason: ${details.reason || 'Unknown error.'}`;
         case 'admin.login.failed':
             return 'Wrong passcode was entered.';
+        case 'session.reset':
+            return `Session cleared for candidate ${details.studentId || 'unknown'}.`;
         default:
             return '';
     }
@@ -78,9 +81,21 @@ export default function LiveMonitorPage() {
         if (!window.confirm('Force-submit this session?')) return;
         try {
             await axios.post(`${API_BASE}/monitor/force-submit`, { studentId }, authHeader);
+            alert('Session submitted successfully.');
             fetchMonitorData();
         } catch (error: any) {
             alert(`Failed: ${error.message}`);
+        }
+    };
+    
+    const handleResetSession = async (studentId: string) => {
+        if (!window.confirm('This will delete the candidate\'s local answers and progress. Are you sure?')) return;
+        try {
+            await axios.post(`${API_BASE}/monitor/reset-session`, { studentId }, authHeader);
+            alert('Session reset successfully. The candidate can now log in again.');
+            fetchMonitorData();
+        } catch (error: any) {
+            alert(`Failed to reset session: ${error.message}`);
         }
     };
 
@@ -190,6 +205,7 @@ export default function LiveMonitorPage() {
                             <th className="px-4 py-3 text-center text-xs font-semibold uppercase tracking-wider text-gray-500">State</th>
                             <th className="px-4 py-3 text-center text-xs font-semibold uppercase tracking-wider text-gray-500">Extra Time</th>
                             <th className="px-4 py-3 text-center text-xs font-semibold uppercase tracking-wider text-gray-500">Answered</th>
+                            <th className="px-4 py-3 text-center text-xs font-semibold uppercase tracking-wider text-gray-500">Score</th>
                             <th className="px-4 py-3 text-right text-xs font-semibold uppercase tracking-wider text-gray-500">Action</th>
                         </tr>
                     </thead>
@@ -206,9 +222,9 @@ export default function LiveMonitorPage() {
                             const isSubmitted = student.session?.isSubmitted === 1;
                             const grantedTime = Number(student.session?.extraTimeMinutes || 0);
 
-                            let stateEl = <span className="text-xs text-gray-500">Idle</span>;
-                            if (isActive) stateEl = <span className="text-xs text-blue-700 font-semibold">{isPaused ? 'Paused' : 'Active'}</span>;
-                            if (isSubmitted) stateEl = <span className="text-xs text-emerald-700 font-semibold">Done</span>;
+                            let stateEl = <span className="text-[10px] uppercase font-bold text-gray-400 bg-gray-100 px-1.5 py-0.5 rounded">Absent</span>;
+                            if (isActive) stateEl = <span className="text-[10px] uppercase font-bold text-blue-700 bg-blue-50 px-1.5 py-0.5 rounded">{isPaused ? 'Paused' : 'Active'}</span>;
+                            if (isSubmitted) stateEl = <span className="text-[10px] uppercase font-bold text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded">Done</span>;
 
                             let answered = '0';
                             if (student.session?.answers) {
@@ -233,7 +249,7 @@ export default function LiveMonitorPage() {
                                                 <span className="text-[11px] font-semibold text-blue-700">{grantedTime}m granted</span>
                                                 <div className="inline-flex gap-1">
                                                     <button onClick={() => addTime(student.id, 5)} className="px-2 py-1 rounded border border-blue-200 text-blue-700 text-xs">
-                                                        <span className="inline-flex items-center gap-1"><PlusCircle className="w-3 h-3" />5m</span>
+                                                    <span className="inline-flex items-center gap-1"><PlusCircle className="w-3 h-3" />5m</span>
                                                     </button>
                                                     <button onClick={() => addTime(student.id, 10)} className="px-2 py-1 rounded border border-blue-200 text-blue-700 text-xs">
                                                         <span className="inline-flex items-center gap-1"><PlusCircle className="w-3 h-3" />10m</span>
@@ -245,23 +261,41 @@ export default function LiveMonitorPage() {
                                         )}
                                     </td>
                                     <td className="px-4 py-3 text-center text-sm font-semibold text-gray-700">{answered}</td>
-                                    <td className="px-4 py-3 text-right">
-                                        {isActive ? (
-                                            <button
-                                                onClick={() => handleForceSubmit(student.id)}
-                                                className="px-3 py-1.5 rounded border border-rose-200 text-rose-700 text-xs font-semibold hover:bg-rose-50"
-                                            >
-                                                <span className="inline-flex items-center gap-1">
-                                                    <AlertTriangle className="w-3 h-3" />
-                                                    Force Submit
-                                                </span>
-                                            </button>
-                                        ) : (
-                                            <span className="inline-flex items-center gap-1 text-xs text-gray-400">
-                                                <CheckCircle2 className="w-3 h-3" />
-                                                Locked
+                                    <td className="px-4 py-3 text-center">
+                                        {student.session ? (
+                                            <span className="text-sm font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-100">
+                                                {student.session.score || 0}
                                             </span>
+                                        ) : (
+                                            <span className="text-gray-300">-</span>
                                         )}
+                                    </td>
+                                    <td className="px-4 py-3 text-right">
+                                        <div className="flex justify-end gap-2">
+                                            {isActive && (
+                                                <button
+                                                    onClick={() => handleForceSubmit(student.id)}
+                                                    title="Force Submit"
+                                                    className="p-1.5 rounded border border-rose-200 text-rose-700 hover:bg-rose-50"
+                                                >
+                                                    <AlertTriangle className="w-3.5 h-3.5" />
+                                                </button>
+                                            )}
+                                            {(isActive || isSubmitted) && (
+                                                <button
+                                                    onClick={() => handleResetSession(student.id)}
+                                                    title="Reset Session"
+                                                    className="p-1.5 rounded border border-amber-200 text-amber-700 hover:bg-amber-50"
+                                                >
+                                                    <RefreshCw className="w-3.5 h-3.5" />
+                                                </button>
+                                            )}
+                                            {(!isActive && !isSubmitted) && (
+                                                <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase text-gray-400 py-1">
+                                                    No Session
+                                                </span>
+                                            )}
+                                        </div>
                                     </td>
                                 </tr>
                             );
