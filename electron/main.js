@@ -82,6 +82,7 @@ const createWindow = () => {
   const win = new BrowserWindow({
     width: 1400,
     height: 900,
+    title: 'PHJC CBT System',
     minWidth: 1000,
     minHeight: 700,
     icon: APP_ICON_PATH,

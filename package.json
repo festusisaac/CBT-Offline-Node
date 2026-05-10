@@ -1,8 +1,8 @@
 {
-  "name": "cbt-offline-desktop",
-  "version": "1.0.0",
+  "name": "phjc-cbt-offline",
+  "version": "1.1.0",
   "private": true,
-  "description": "Desktop launcher for CBT Offline Node",
+  "description": "Offline CBT Examination System for PHJC Schools",
   "author": {
     "name": "Poor Handmaids of Jesus Christ",
     "email": "it-admin@phjcschool.com.ng"
@@ -25,8 +25,8 @@
   },
   "build": {
     "appId": "com.cbt.offline",
-    "productName": "CBT Offline",
-    "copyright": "Copyright © 2026 Your Organization Name",
+    "productName": "PHJC CBT System",
+    "copyright": "Copyright © 2026 Poor Handmaids of Jesus Christ",
     "directories": {
       "output": "release"
     },
